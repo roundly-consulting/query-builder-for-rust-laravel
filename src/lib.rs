@@ -1,39 +1,70 @@
-//! Package Template for Laravel Rust.
+//! # Query Builder for Rust Laravel
 //!
-//! The public API comes in three layers that run the same code:
+//! Allow-listed filtering and sorting from the query string, speaking the same wire as the PHP
+//! and Node twins:
 //!
-//! - [`package_template()`]: the facade stand-in, resolving the [`PackageTemplateApi`] contract
-//!   from the container (a test can swap in [`PackageTemplateFake`]);
-//! - [`PackageTemplateManager`]: the contract's implementation, for dependency injection;
-//! - [`actions`]: the use cases themselves.
+//! ```text
+//! ?filter[status]=not:draft,archived&filter[views]=gte:100&filter[owner]=none&sort=-created_at,title
+//! ```
 //!
-//! Register [`PackageTemplateServiceProvider`] in your application:
+//! Declare what a request may use, then build the query:
+//!
+//! ```ignore
+//! use query_builder_for_rust_laravel::{AllowedFilter, FilterValueShape, QueryBuilder, RequestedOperator};
+//!
+//! let posts = QueryBuilder::new(Post::query(), &request)
+//!     .allowed_filters([
+//!         AllowedFilter::operators("status", [RequestedOperator::Not]),
+//!         AllowedFilter::operators("views", [RequestedOperator::Gte]).shape(FilterValueShape::Id),
+//!         AllowedFilter::nullable("owner").internal_name("owner_id").shape(FilterValueShape::Id),
+//!     ])
+//!     .allowed_sorts(["created_at", "title"])
+//!     .default_sort("-created_at")
+//!     .build()?
+//!     .get()
+//!     .await?;
+//! ```
+//!
+//! An un-allow-listed key answers `400` with the translated message (or is dropped in `ignore`
+//! mode). A client's operator is honoured only when the filter declared it, a value of the wrong
+//! shape matches nothing instead of reaching the driver, and request-driven work is bounded.
+//!
+//! This crate is a builder: there is no manager or helper to resolve. Register
+//! [`QueryBuilderServiceProvider`] for the settings and the translated messages:
 //!
 //! ```ignore
 //! Application::configure().with_providers(|providers| {
-//!     providers.add(package_template_for_rust_laravel::PackageTemplateServiceProvider);
+//!     providers.add(query_builder_for_rust_laravel::QueryBuilderServiceProvider);
 //! });
 //! ```
 
-use laravel::container::Inject;
-
-pub mod actions;
+mod allowed_filter;
+mod builder;
 mod config;
-mod contract;
-mod fake;
-mod manager;
+pub mod data;
+mod enums;
+mod error;
+pub mod filters;
+pub mod key_list;
+pub mod page_size;
 mod provider;
+mod request;
+mod rules;
+mod sorts;
 
-pub use config::PackageTemplateConfig;
-pub use contract::PackageTemplateApi;
-pub use fake::PackageTemplateFake;
-pub use manager::PackageTemplateManager;
-pub use provider::PackageTemplateServiceProvider;
+pub use allowed_filter::AllowedFilter;
+pub use builder::QueryBuilder;
+pub use config::QueryBuilderConfig;
+pub use data::{FilterInput, FilterScalar, RequestedFilterValue, RequestedFilterValues, SortParameter};
+pub use enums::{
+    FilterOperator, FilterValueShape, RequestedOperator, ShapedValue, SortDirection, UnknownParameterMode,
+};
+pub use error::{InvalidFilterDeclaration, QueryBuilderError};
+pub use filters::{FILTER_SENTINEL_NONE, Filter};
+pub use provider::QueryBuilderServiceProvider;
+pub use request::QueryBuilderRequest;
+pub use rules::FilterValue;
+pub use sorts::{AllowedSort, FieldSort, Sort};
 
-/// The translation namespace: `package-template::messages.greeting`.
-pub const NAMESPACE: &str = "package-template";
-
-/// The package's API, as registered in the container: the manager, or a fake in tests.
-pub async fn package_template() -> laravel::Result<Inject<dyn PackageTemplateApi>> {
-    laravel::resolve::<dyn PackageTemplateApi>().await
-}
+/// The translation namespace: `query-builder::errors.unknown_filter`.
+pub const NAMESPACE: &str = "query-builder";
