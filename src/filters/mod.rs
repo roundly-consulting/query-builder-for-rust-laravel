@@ -6,8 +6,7 @@
 
 use std::sync::Arc;
 
-use laravel::db::{self, Builder, Condition, Value, col};
-use laravel_database::db::ExprInternals;
+use laravel::db::{self, Builder, Condition, Expr, Value, col};
 
 use crate::data::FilterInput;
 use crate::enums::FilterOperator;
@@ -144,7 +143,7 @@ pub(crate) fn partial(property: &str, texts: &[String], leading: bool, trailing:
     let suffix = if trailing { "%" } else { "" };
     let conditions: Vec<Condition> = texts
         .iter()
-        .map(|text| col(property).like_text(prefix, text, suffix))
+        .map(|text| like_literal(col(property), prefix, text, suffix))
         .collect();
     (!conditions.is_empty()).then(|| db::any(conditions))
 }
@@ -153,7 +152,27 @@ pub(crate) fn partial(property: &str, texts: &[String], leading: bool, trailing:
 pub(crate) fn not_partial(property: &str, texts: &[String]) -> Option<Condition> {
     let conditions: Vec<Condition> = texts
         .iter()
-        .map(|text| !col(property).like_text("%", text, "%") | col(property).is_null())
+        .map(|text| !like_literal(col(property), "%", text, "%") | col(property).is_null())
         .collect();
     (!conditions.is_empty()).then(|| db::all(conditions))
+}
+
+/// A case-insensitive LIKE of `prefix`, `text` and `suffix` where `%`, `_` and `\` in `text` match
+/// only themselves.
+///
+/// The escape character is bound (`like ? escape ?`), as the PHP twin does: MySQL with
+/// `NO_BACKSLASH_ESCAPES` has no default escape character, and a literal `'\'` would read
+/// differently in each `sql_mode`.
+pub(crate) fn like_literal(expr: Expr, prefix: &str, text: &str, suffix: &str) -> Condition {
+    let mut pattern = String::with_capacity(prefix.len() + text.len() + suffix.len());
+    pattern.push_str(prefix);
+    for character in text.chars() {
+        if matches!(character, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push_str(suffix);
+    let escape = "\\";
+    expr.like(db::raw!("{pattern} escape {escape}"))
 }

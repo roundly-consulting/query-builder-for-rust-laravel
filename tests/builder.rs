@@ -285,6 +285,16 @@ async fn page_sizes_are_validated_and_resolved(app: Application) -> laravel::Res
     assert_eq!(errors(rules(), json!({"per_page": null})).await, NONE);
     assert_eq!(errors(rules(), json!({"per_page": 101})).await.len(), 1);
     assert_eq!(errors(rules(), json!({"per_page": 0})).await.len(), 1);
+    // PHP's `integer` rule: a decimal or non-numeric page size is a 422, never truncated.
+    assert_eq!(
+        errors(rules(), json!({"per_page": "2.5"})).await,
+        ["The per page field must be an integer."]
+    );
+    assert_eq!(errors(rules(), json!({"per_page": 2.5})).await.len(), 1);
+    assert_eq!(errors(rules(), json!({"per_page": "05"})).await.len(), 1);
+    assert_eq!(errors(rules(), json!({"per_page": "abc"})).await.len(), 2);
+    assert_eq!(errors(rules(), json!({"per_page": " 7 "})).await, NONE);
+    assert_eq!(errors(rules(), json!({"per_page": "+7"})).await, NONE);
 
     assert_eq!(page_size::resolve(None), 20);
     assert_eq!(page_size::resolve(Some(0)), 20);

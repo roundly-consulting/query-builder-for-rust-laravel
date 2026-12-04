@@ -24,6 +24,7 @@ pub struct Post {
     pub r#ref: Option<laravel::str::Uuid>,
     pub tags: Option<Json<Value>>,
     pub deleted_at: Option<laravel::time::Timestamp>,
+    pub published_on: Option<laravel::time::civil::Date>,
 
     #[has_many]
     pub comments: HasMany<Comment>,
@@ -147,6 +148,12 @@ pub async fn seed_posts() -> laravel::Result<()> {
             r#ref: reference,
             tags: tags.map(Json),
             deleted_at: trashed.then(laravel::time::Timestamp::now),
+            // Posts 1 and 2 are published: 2024-01-15 and 2024-06-01.
+            published_on: match id {
+                1 => Some(laravel::time::civil::date(2024, 1, 15)),
+                2 => Some(laravel::time::civil::date(2024, 6, 1)),
+                _ => None,
+            },
         })
         .await?;
     }

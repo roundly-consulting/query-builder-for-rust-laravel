@@ -24,7 +24,9 @@ use crate::sorts::{AllowedSort, FieldSort, Sort};
 /// ```
 ///
 /// `build` reads the request once: an un-allow-listed key answers `400` (or is dropped in
-/// `ignore` mode), every requested allow-listed filter adds its constraint, and the requested
+/// `ignore` mode), every requested allow-listed filter adds its constraint (a declared
+/// [`trashed`](AllowedFilter::trashed) filter applies its default even when the request doesn't
+/// name it), and the requested
 /// sorts (or the default sort) order the rows. The result is a plain `db::Builder`, so the
 /// allow-list can't change after the request was applied.
 pub struct QueryBuilder<M> {
@@ -114,7 +116,11 @@ impl<M: 'static> QueryBuilder<M> {
         let resolved = self
             .filters
             .iter()
-            .map(|filter| filter.resolve().map(|resolved| (filter.name().to_owned(), resolved)))
+            .map(|filter| {
+                filter
+                    .resolve(&config)
+                    .map(|resolved| (filter.name().to_owned(), resolved))
+            })
             .collect::<Result<Vec<_>, _>>()?;
 
         // Filters.
@@ -132,6 +138,8 @@ impl<M: 'static> QueryBuilder<M> {
         for (name, filter) in &resolved {
             if let Some((_, value)) = requested.iter().find(|(key, _)| key == name) {
                 query = filter.apply(query, value);
+            } else if let Some(value) = filter.absent_value() {
+                query = filter.apply(query, &value);
             }
         }
 

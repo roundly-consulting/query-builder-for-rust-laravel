@@ -5,6 +5,7 @@ use std::sync::Arc;
 use laravel::db::{Builder, Condition};
 use laravel::model::{Model, Relation};
 
+use crate::config::QueryBuilderConfig;
 use crate::data::FilterInput;
 use crate::enums::{FilterOperator, FilterValueShape, RequestedOperator};
 use crate::error::{InvalidFilterDeclaration, QueryBuilderError};
@@ -281,7 +282,9 @@ impl<M: 'static> AllowedFilter<M> {
         )
     }
 
-    /// The soft-delete toggle (`filter[trashed]=with|only`) on `deleted_at`.
+    /// The soft-delete toggle (`filter[trashed]=with|only`) on `deleted_at`. As in PHP, declaring
+    /// it hides trashed rows by default: a request that doesn't name it (or sends any other value)
+    /// gets the rows that aren't trashed.
     pub fn trashed() -> Self {
         let mut filter = Self::declared("trashed", Spec::Trashed);
         "deleted_at".clone_into(&mut filter.internal_name);
@@ -404,8 +407,9 @@ impl<M: 'static> AllowedFilter<M> {
         self
     }
 
-    /// The strategy, or the declaration's error.
-    pub(crate) fn resolve(&self) -> Result<ResolvedFilter<M>, QueryBuilderError> {
+    /// The strategy, or the declaration's error. `config` is the builder's settings, which a
+    /// search filter caps its phrase with.
+    pub(crate) fn resolve(&self, config: &QueryBuilderConfig) -> Result<ResolvedFilter<M>, QueryBuilderError> {
         if let Some(error) = &self.error {
             return Err(error.clone());
         }
@@ -413,7 +417,9 @@ impl<M: 'static> AllowedFilter<M> {
             Spec::Exact(None) => Arc::new(ExactFilter::new()),
             Spec::Exact(Some(shape)) => Arc::new(ExactFilter::shaped(*shape)),
             Spec::Partial { leading, trailing } => Arc::new(PartialFilter::new(*leading, *trailing)),
-            Spec::Search { columns, as_text } => Arc::new(SearchFilter::new(columns.clone(), as_text.clone())?),
+            Spec::Search { columns, as_text } => {
+                Arc::new(SearchFilter::new(columns.clone(), as_text.clone())?.max_value_length(config.max_value_length))
+            }
             Spec::Operator(operator, shape) => {
                 let filter = OperatorFilter::new(*operator);
                 Arc::new(shape.map_or(filter, |shape| filter.shaped(shape)))
@@ -453,6 +459,9 @@ impl<M: 'static> AllowedFilter<M> {
             filter,
             property: self.internal_name.clone(),
             booleans: self.booleans,
+            // PHP keeps `SoftDeletingScope` unless the request lifts it; Laravel Rust has no such
+            // scope, so a declared trashed filter states that default itself.
+            applies_when_absent: matches!(self.spec, Spec::Trashed),
         })
     }
 }
@@ -496,9 +505,16 @@ pub(crate) struct ResolvedFilter<M> {
     filter: Arc<dyn Filter<M>>,
     property: String,
     booleans: bool,
+    applies_when_absent: bool,
 }
 
 impl<M> ResolvedFilter<M> {
+    /// The value the filter applies with when the request doesn't name it: an empty value for the
+    /// trashed filter (its default), `None` for every other filter.
+    pub(crate) fn absent_value(&self) -> Option<FilterInput> {
+        self.applies_when_absent.then(|| FilterInput::from(""))
+    }
+
     pub(crate) fn apply(&self, query: Builder<M>, value: &FilterInput) -> Builder<M> {
         if self.booleans {
             self.filter.apply(query, &value.with_booleans(), &self.property)

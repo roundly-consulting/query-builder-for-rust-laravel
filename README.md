@@ -39,6 +39,7 @@ cargo add query-builder-for-rust-laravel --features postgres
 Register the provider, then declare what a list endpoint may filter and sort by:
 
 ```rust
+use laravel::foundation::Application;
 use laravel::http::{Json, Request};
 use query_builder_for_rust_laravel::{
     AllowedFilter, FilterValueShape, QueryBuilder, QueryBuilderServiceProvider, RequestedOperator,

@@ -15,7 +15,7 @@
 //! let posts = QueryBuilder::new(Post::query(), &request)
 //!     .allowed_filters([
 //!         AllowedFilter::operators("status", [RequestedOperator::Not]),
-//!         AllowedFilter::operators("views", [RequestedOperator::Gte]).shape(FilterValueShape::Id),
+//!         AllowedFilter::operators("views", [RequestedOperator::GreaterThanOrEqual]).shape(FilterValueShape::Id),
 //!         AllowedFilter::nullable("owner").internal_name("owner_id").shape(FilterValueShape::Id),
 //!     ])
 //!     .allowed_sorts(["created_at", "title"])

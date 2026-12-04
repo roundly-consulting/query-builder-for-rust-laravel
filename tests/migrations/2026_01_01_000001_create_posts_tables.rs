@@ -13,6 +13,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("ref").nullable();
             table.json("tags").nullable();
             table.timestamp("deleted_at").nullable();
+            table.date("published_on").nullable();
         })
         .await?;
     tx.schema()

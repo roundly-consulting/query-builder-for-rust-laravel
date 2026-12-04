@@ -194,7 +194,8 @@ impl<M: Model, R: Relation<M>> Filter<M> for RelationOperatorFilter<M, R> {
 /// their negation AND-ed ("none of these"), and a NULL column matches a negation.
 ///
 /// JSON membership is type-strict, so the elements' shape decides the binding: `Id` binds
-/// integers, `Boolean` booleans, `Text` and `Uuid` text.
+/// integers, `Boolean` booleans, `Number` integers or floats, and `Text`, `Uuid`, `Date` and
+/// `Timestamp` text (JSON stores them as strings).
 #[derive(Clone, Debug)]
 pub struct JsonContainsOperatorFilter {
     allowed: Vec<RequestedOperator>,
@@ -222,15 +223,21 @@ impl JsonContainsOperatorFilter {
         if parsed.values.is_empty() {
             return None;
         }
-        let binding = match self.shape {
-            FilterValueShape::Id | FilterValueShape::Boolean => self.shape,
-            FilterValueShape::Text | FilterValueShape::Uuid => FilterValueShape::Text,
-        };
         let usable: Vec<Value<'static>> = parsed
             .values
             .iter()
             .filter(|value| self.shape.matches(value))
-            .filter_map(|value| binding.bind(value))
+            .filter_map(|value| match self.shape {
+                FilterValueShape::Id | FilterValueShape::Boolean => self.shape.bind(value),
+                FilterValueShape::Number => Some(value.parse::<i64>().map_or_else(
+                    |_| Value::Double(value.parse().ok()),
+                    |int| Value::BigInteger(Some(int)),
+                )),
+                FilterValueShape::Text
+                | FilterValueShape::Uuid
+                | FilterValueShape::Date
+                | FilterValueShape::Timestamp => FilterValueShape::Text.bind(value),
+            })
             .collect();
         if usable.is_empty() {
             return (!parsed.negated()).then(nothing);

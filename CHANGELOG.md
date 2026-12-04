@@ -19,3 +19,16 @@ All notable changes to `query-builder-for-rust-laravel` are documented in this f
 - Request limits (`max_filter_values`, `max_value_length`, `max_sorts`), page sizes
   (`page_size::rules`, `resolve`, `from_request`) and the `FilterValue` validation rule.
 
+### Fixed
+
+- A query string nested deeper than 64 levels no longer overflows the stack: the reader drops the
+  parameter as PHP's `max_input_nesting_level` does, and reads at most 1000 parameters
+  (`max_input_vars`).
+- PostgreSQL: the new `Number`, `Date` and `Timestamp` value shapes bind typed values, so operator
+  and exact filters on numeric, date and timestamp columns no longer fail with a `500`.
+- A declared trashed filter hides trashed rows by default, as PHP's `SoftDeletingScope` does.
+- `page_size::rules` requires an integer, as PHP's `integer` rule does.
+- A search filter caps its phrase with the builder's own settings (`with_config`).
+- LIKE filters bind their escape character, so MySQL's `NO_BACKSLASH_ESCAPES` mode can't turn `%`
+  and `_` back into wildcards.
+- Error messages name `as_text`, not PHP's `asText`.

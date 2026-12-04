@@ -59,12 +59,12 @@ pub enum InvalidFilterDeclaration {
 
     /// A search column is not a bare or table-qualified name.
     #[error(
-        "A search filter cannot search `{0}`: a column is a bare or table-qualified name (`name`, `users.name`). Declare a column that has to be compared as text in `asText` rather than casting it here."
+        "A search filter cannot search `{0}`: a column is a bare or table-qualified name (`name`, `users.name`). Declare a column that has to be compared as text in `as_text` rather than casting it here."
     )]
     NotAColumn(String),
 
     /// An `as_text` column isn't searched.
-    #[error("A search filter lists `{column}` in `asText`, but does not search it; its columns are {}.", columns.join(", "))]
+    #[error("A search filter lists `{column}` in `as_text`, but does not search it; its columns are {}.", columns.join(", "))]
     AsTextNotSearched {
         /// The `as_text` column.
         column: String,

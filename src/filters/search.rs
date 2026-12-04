@@ -1,8 +1,8 @@
 use laravel::db::sqlx::AssertSqlSafe;
 use laravel::db::{self, Builder, Condition, Driver, Expr, col};
-use laravel_database::db::{BuilderInternals, ExprInternals};
+use laravel_database::db::BuilderInternals;
 
-use super::Filter;
+use super::{Filter, like_literal};
 use crate::config::QueryBuilderConfig;
 use crate::data::{FilterInput, FilterScalar};
 use crate::error::{InvalidFilterDeclaration, QueryBuilderError};
@@ -21,6 +21,7 @@ use crate::error::{InvalidFilterDeclaration, QueryBuilderError};
 pub struct SearchFilter {
     columns: Vec<String>,
     as_text: Vec<String>,
+    max_value_length: Option<usize>,
 }
 
 impl SearchFilter {
@@ -63,7 +64,16 @@ impl SearchFilter {
         Ok(Self {
             columns: unique,
             as_text: cast,
+            max_value_length: None,
         })
+    }
+
+    /// Cap the phrase at `max` characters instead of the application's `limits.max_value_length`
+    /// (a [`QueryBuilder`](crate::QueryBuilder) passes its own settings here).
+    #[must_use]
+    pub fn max_value_length(mut self, max: usize) -> Self {
+        self.max_value_length = Some(max);
+        self
     }
 
     /// The column as an expression, cast to text on MySQL/MariaDB when it is in `as_text`.
@@ -84,14 +94,17 @@ impl SearchFilter {
 
 impl<M> Filter<M> for SearchFilter {
     fn apply(&self, query: Builder<M>, value: &FilterInput, _property: &str) -> Builder<M> {
-        let Some(phrase) = phrase(value, QueryBuilderConfig::current().max_value_length) else {
+        let max = self
+            .max_value_length
+            .unwrap_or_else(|| QueryBuilderConfig::current().max_value_length);
+        let Some(phrase) = phrase(value, max) else {
             return query;
         };
         let driver = query.driver().ok();
         let conditions: Vec<Condition> = self
             .columns
             .iter()
-            .map(|column| self.column(column, driver).like_text("%", &phrase, "%"))
+            .map(|column| like_literal(self.column(column, driver), "%", &phrase, "%"))
             .collect();
         query.filter(db::any(conditions))
     }

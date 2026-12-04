@@ -13,7 +13,7 @@ use laravel::testing::prelude::*;
 use query_builder_for_rust_laravel::filters::{ExactFilter, PartialFilter};
 use query_builder_for_rust_laravel::{
     AllowedFilter, Filter, FilterInput, FilterOperator, FilterScalar, FilterValueShape, InvalidFilterDeclaration,
-    QueryBuilder, QueryBuilderError, RequestedOperator,
+    QueryBuilder, QueryBuilderConfig, QueryBuilderError, RequestedOperator,
 };
 
 /// The ids `filters` select for `query`, in id order.
@@ -300,7 +300,12 @@ async fn a_json_filter_matches_array_members(app: Application) -> laravel::Resul
 async fn the_trashed_filter_toggles_soft_deleted_rows(app: Application) -> laravel::Result<()> {
     let _ = &app;
     seed_posts().await?;
-    assert_eq!(ids("", vec![AllowedFilter::trashed()]).await?, [1, 2, 3, 4]);
+    // As PHP's kept `SoftDeletingScope`: declaring the filter hides trashed rows by default.
+    assert_eq!(ids("", vec![AllowedFilter::trashed()]).await?, [1, 2, 3]);
+    assert_eq!(
+        ids("filter[trashed]=", vec![AllowedFilter::trashed()]).await?,
+        [1, 2, 3]
+    );
     assert_eq!(
         ids("filter[trashed]=with", vec![AllowedFilter::trashed()]).await?,
         [1, 2, 3, 4]
@@ -424,7 +429,7 @@ async fn a_search_filter_looks_across_columns(app: Application) -> laravel::Resu
     let not_searched = invalid(AllowedFilter::search("q", ["title"], ["views"]));
     assert_eq!(
         not_searched.to_string(),
-        "A search filter lists `views` in `asText`, but does not search it; its columns are title."
+        "A search filter lists `views` in `as_text`, but does not search it; its columns are title."
     );
     assert_eq!(
         InvalidFilterDeclaration::NoColumns.to_string(),
@@ -496,4 +501,98 @@ fn a_modifier_a_filter_cannot_take_is_a_declaration_error() {
             Ok(_) => panic!("{message} built"),
         }
     }
+}
+
+#[laravel::test(app = create)]
+async fn a_search_honours_the_builder_s_own_settings(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    seed_posts().await?;
+    // The app caps values at 255; the builder's own settings allow 1000, so a 300-character
+    // phrase is searched whole and matches nothing (it is longer than every title).
+    let long = format!("Alpha{}", "x".repeat(295));
+    let config = QueryBuilderConfig {
+        max_value_length: 1000,
+        ..QueryBuilderConfig::default()
+    };
+    let built = QueryBuilder::from_query_string(Post::query(), format!("filter[q]={long}"))
+        .with_config(config)
+        .allowed_filters([AllowedFilter::search("q", ["title"], Vec::<String>::new())])
+        .build()?;
+    let sql = format!("{:?}", built.to_sql()?);
+    assert!(sql.contains(&long), "{sql}");
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn typed_columns_compare_with_their_shape_on_every_engine(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    seed_posts().await?;
+    let deleted = |shape: FilterValueShape| {
+        vec![
+            AllowedFilter::operator("deleted", FilterOperator::GreaterThanOrEqual)
+                .internal_name("deleted_at")
+                .shape(shape),
+        ]
+    };
+    let timestamp = FilterValueShape::Timestamp;
+    assert_eq!(ids("filter[deleted]=2000-01-01", deleted(timestamp)).await?, [4]);
+    assert_eq!(
+        ids("filter[deleted]=2000-01-01 10:30:00", deleted(timestamp)).await?,
+        [4]
+    );
+    assert_eq!(
+        ids("filter[deleted]=2000-01-01T10:30:00%2B02:00", deleted(timestamp)).await?,
+        [4]
+    );
+    assert_eq!(
+        ids("filter[deleted]=2999-01-01T00:00:00Z", deleted(timestamp)).await?,
+        Vec::<i64>::new()
+    );
+    assert_eq!(
+        ids("filter[deleted]=garbage", deleted(timestamp)).await?,
+        Vec::<i64>::new()
+    );
+
+    let published = |operator| {
+        vec![
+            AllowedFilter::operator("published", operator)
+                .internal_name("published_on")
+                .shape(FilterValueShape::Date),
+        ]
+    };
+    assert_eq!(
+        ids("filter[published]=2024-03-01", published(FilterOperator::GreaterThan)).await?,
+        [2]
+    );
+    assert_eq!(
+        ids("filter[published]=2024-01-15", published(FilterOperator::Equal)).await?,
+        [1]
+    );
+    assert_eq!(
+        ids("filter[published]=2024-02-30", published(FilterOperator::Equal)).await?,
+        Vec::<i64>::new()
+    );
+    assert_eq!(
+        ids("filter[published]=2024-1-15", published(FilterOperator::Equal)).await?,
+        Vec::<i64>::new()
+    );
+
+    let views = |operator| vec![AllowedFilter::operator("views", operator).shape(FilterValueShape::Number)];
+    assert_eq!(
+        ids("filter[views]=5.5", views(FilterOperator::GreaterThan)).await?,
+        [3, 4]
+    );
+    assert_eq!(
+        ids("filter[views]=-1", views(FilterOperator::GreaterThan)).await?,
+        [1, 2, 3, 4]
+    );
+    assert_eq!(
+        ids("filter[views]=1e3", views(FilterOperator::GreaterThan)).await?,
+        Vec::<i64>::new()
+    );
+    let client = vec![
+        AllowedFilter::operators("views", [RequestedOperator::GreaterThanOrEqual]).shape(FilterValueShape::Number),
+    ];
+    assert_eq!(ids("filter[views]=gte:10", client).await?, [3, 4]);
+    Ok(())
 }

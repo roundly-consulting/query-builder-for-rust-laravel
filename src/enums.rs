@@ -1,9 +1,13 @@
 //! The package's closed vocabularies, each with the PHP twin's backing values.
 
+use std::borrow::Cow;
 use std::fmt;
 
 use enums_for_rust_laravel::Helpers;
 use laravel::db::Value;
+use laravel::numeric::Decimal;
+use laravel::time::civil;
+use laravel::time::tz::Offset;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -54,7 +58,12 @@ impl FilterOperator {
 /// A value of the wrong shape can match no row, so the filter answers with an empty result
 /// instead of a driver error (PostgreSQL rejects `garbage` for a uuid or bigint column). The
 /// shape also decides how a value binds: Laravel Rust binds typed parameters, so an `Id` binds
-/// as `i64`, a `Boolean` as `bool`, a `Uuid` as a UUID and `Text` as text.
+/// as `i64`, a `Boolean` as `bool`, a `Uuid` as a UUID, a `Number` as a decimal, a `Date` as a
+/// date, a `Timestamp` as an instant and `Text` as text.
+///
+/// PostgreSQL compares a typed parameter strictly (`timestamp >= text` is an error), so every
+/// column that isn't text declares its shape. `Number`, `Date` and `Timestamp` are Rust-only:
+/// PHP's PDO sends untyped parameters, which the server casts itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, Helpers)]
 #[serde(rename_all = "snake_case")]
 pub enum FilterValueShape {
@@ -67,6 +76,15 @@ pub enum FilterValueShape {
     Id,
     /// `true` / `false` / `1` / `0`, in any letter case.
     Boolean,
+    /// A decimal number: an optional sign, digits and an optional fraction (`-3`, `19.99`). No
+    /// exponent. For integer, decimal and float columns. Rust-only.
+    Number,
+    /// A calendar date, `YYYY-MM-DD`. For date columns. Rust-only.
+    Date,
+    /// An instant: a date (midnight), a date and time (`2024-01-01 10:30[:00[.5]]`, `T` or a space
+    /// between them) read as UTC, or RFC 3339 with an offset (`2024-01-01T10:30:00+02:00`). For
+    /// timestamp and datetime columns. Rust-only.
+    Timestamp,
 }
 
 impl FilterValueShape {
@@ -77,6 +95,9 @@ impl FilterValueShape {
             Self::Uuid => "uuid",
             Self::Id => "id",
             Self::Boolean => "boolean",
+            Self::Number => "number",
+            Self::Date => "date",
+            Self::Timestamp => "timestamp",
         }
     }
 
@@ -87,6 +108,9 @@ impl FilterValueShape {
             Self::Boolean => boolean_spelling(value).is_some(),
             Self::Uuid => is_uuid(value),
             Self::Id => validate_int(value).is_some_and(|int| int >= 0),
+            Self::Number => number(value).is_some(),
+            Self::Date => date(value).is_some(),
+            Self::Timestamp => timestamp(value).is_some(),
         }
     }
 
@@ -111,6 +135,9 @@ impl FilterValueShape {
             Self::Id => validate_int(value)
                 .filter(|int| *int >= 0)
                 .map(|int| Value::BigInteger(Some(int))),
+            Self::Number => number(value).map(|decimal| Value::Decimal(Some(Cow::Owned(decimal)))),
+            Self::Date => date(value).map(|date| Value::Date(Some(date))),
+            Self::Timestamp => timestamp(value).map(|instant| Value::Timestamp(Some(instant))),
         }
     }
 }
@@ -137,6 +164,49 @@ fn boolean_spelling(value: &str) -> Option<bool> {
         "false" | "0" => Some(false),
         _ => None,
     }
+}
+
+/// A plain decimal: an optional sign, digits, an optional `.` and fraction; no exponent.
+fn number(value: &str) -> Option<Decimal> {
+    let digits = value.strip_prefix(['+', '-']).unwrap_or(value);
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let plain = !whole.is_empty()
+        && whole.bytes().all(|byte| byte.is_ascii_digit())
+        && fraction.bytes().all(|byte| byte.is_ascii_digit())
+        && !(digits.contains('.') && fraction.is_empty());
+    if plain { value.parse().ok() } else { None }
+}
+
+/// A `YYYY-MM-DD` calendar date that exists.
+fn date(value: &str) -> Option<civil::Date> {
+    let bytes = value.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(index, byte)| match index {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        });
+    if shaped { value.parse().ok() } else { None }
+}
+
+/// An instant: RFC 3339 with an offset, or a date or date-time read as UTC.
+fn timestamp(value: &str) -> Option<laravel::time::Timestamp> {
+    if let Some(day) = date(value) {
+        return Offset::UTC.to_timestamp(day.to_datetime(civil::Time::midnight())).ok();
+    }
+    let head = value.get(..10).and_then(date)?;
+    let separator = value.as_bytes().get(10).copied();
+    if !matches!(separator, Some(b'T' | b't' | b' ')) {
+        return None;
+    }
+    if let Ok(instant) = value.replacen(' ', "T", 1).parse::<laravel::time::Timestamp>() {
+        return Some(instant);
+    }
+    let local: civil::DateTime = value
+        .get(11..)?
+        .parse::<civil::Time>()
+        .ok()
+        .map(|time| head.to_datetime(time))?;
+    Offset::UTC.to_timestamp(local).ok()
 }
 
 /// `Str::isUuid`: 8-4-4-4-12 hex digits, any letter case, nothing around them.

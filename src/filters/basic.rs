@@ -133,8 +133,9 @@ impl<M> Filter<M> for NotPartialFilter {
 /// The soft-delete toggle, on the `deleted_at` column (the property): `with` includes trashed
 /// rows, `only` keeps only them, anything else keeps the rows that aren't trashed.
 ///
-/// Laravel Rust has no soft-delete global scope, so the filter states the default itself; a
-/// query that never sees the filter is left as the host built it.
+/// Laravel Rust has no soft-delete global scope, so the filter states the default itself: a
+/// [`QueryBuilder`](crate::QueryBuilder) that declares it applies it to every request, named or
+/// not, as PHP's kept `SoftDeletingScope` does.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TrashedFilter;
 
