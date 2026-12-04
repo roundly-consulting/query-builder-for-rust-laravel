@@ -26,13 +26,27 @@ impl PhpValue {
     }
 }
 
+/// PHP's `max_input_vars` default: the parameters past it are never read.
+const MAX_INPUT_VARS: usize = 1000;
+
+/// PHP's `max_input_nesting_level` default: a deeper key drops its whole top-level parameter.
+const MAX_INPUT_NESTING_LEVEL: usize = 64;
+
 /// The top-level parameters of a query string, in PHP's `parse_str` order and nesting.
+///
+/// Bounded as PHP bounds `$_GET`: at most [`MAX_INPUT_VARS`] parameters are read, and a key nested
+/// deeper than [`MAX_INPUT_NESTING_LEVEL`] removes its top-level parameter, so neither the parse
+/// nor the value tree can recurse past that depth.
 pub(crate) fn parse_query(raw: &str) -> Vec<(String, PhpValue)> {
     let mut top: Vec<(String, PhpValue)> = Vec::new();
-    for (key, value) in form_urlencoded::parse(raw.as_bytes()) {
+    for (key, value) in form_urlencoded::parse(raw.as_bytes()).take(MAX_INPUT_VARS) {
         let Some((base, segments)) = split_key(&key) else {
             continue;
         };
+        if segments.len() > MAX_INPUT_NESTING_LEVEL {
+            top.retain(|(existing, _)| *existing != base);
+            continue;
+        }
         insert(&mut top, &base, &segments, value.into_owned());
     }
     top
@@ -65,6 +79,10 @@ fn split_key(key: &str) -> Option<(String, Vec<String>)> {
 
     let mut segments = Vec::new();
     while let Some(after) = rest.strip_prefix('[') {
+        // Past the nesting limit the key is dropped anyway: stop collecting.
+        if segments.len() > MAX_INPUT_NESTING_LEVEL {
+            break;
+        }
         let Some(close) = after.find(']') else {
             if segments.is_empty() {
                 name.push('_');
