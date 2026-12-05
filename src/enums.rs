@@ -88,7 +88,8 @@ pub enum FilterValueShape {
 }
 
 impl FilterValueShape {
-    /// The PHP backing value: `text`, `uuid`, `id` or `boolean`.
+    /// The backing value: PHP's `text`, `uuid`, `id` or `boolean`, plus the Rust-only
+    /// `number`, `date` and `timestamp` shapes PostgreSQL's typed binds need.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Text => "text",
