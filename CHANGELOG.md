@@ -16,6 +16,8 @@ All notable changes to `query-builder-for-rust-laravel` are documented in this f
   relation, JSON array membership, trashed, scope, callback and custom.
 - `400` errors for unknown filters and sorts (or `ignore` mode), translated in en and sk, with the
   reflected keys bounded.
+- `query_string::parse`: a whole query string as PHP reads it, as JSON, bounded at 1000
+  parameters and 64 nesting levels, for crates that validate query input themselves.
 - Request limits (`max_filter_values`, `max_value_length`, `max_sorts`), page sizes
   (`page_size::rules`, `resolve`, `from_request`) and the `FilterValue` validation rule.
 

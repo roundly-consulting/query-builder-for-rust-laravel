@@ -48,6 +48,7 @@ pub mod filters;
 pub mod key_list;
 pub mod page_size;
 mod provider;
+pub mod query_string;
 mod request;
 mod rules;
 mod sorts;
