@@ -23,6 +23,7 @@ All notable changes to `query-builder-for-rust-laravel` are documented in this f
 
 ### Fixed
 
+- The README install line drops `--features`: the host's own driver feature completes the build.
 - A query string nested deeper than 64 levels no longer overflows the stack: the reader drops the
   parameter as PHP's `max_input_nesting_level` does, and reads at most 1000 parameters
   (`max_input_vars`).
