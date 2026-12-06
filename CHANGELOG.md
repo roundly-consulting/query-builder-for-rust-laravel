@@ -8,6 +8,7 @@ All notable changes to `query-builder-for-rust-laravel` are documented in this f
 
 ### Added
 
+- The enums' `Helpers` (`label()`, `to_options()`) re-exported at the crate root.
 - The query builder: allow-listed filters and sorts read from the query string, applied to a Laravel
   Rust query, with the PHP and Node twins' wire (`filter[name]=operator:value`, `sort=-a,b`) and
   their shared contract fixtures.

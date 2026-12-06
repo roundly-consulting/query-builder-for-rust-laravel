@@ -60,6 +60,8 @@ pub use data::{FilterInput, FilterScalar, RequestedFilterValue, RequestedFilterV
 pub use enums::{
     FilterOperator, FilterValueShape, RequestedOperator, ShapedValue, SortDirection, UnknownParameterMode,
 };
+/// The enum helpers (`label()`, `to_options()`) of [`FilterOperator`], [`SortDirection`] and the other enums.
+pub use enums_for_rust_laravel::Helpers;
 pub use error::{InvalidFilterDeclaration, QueryBuilderError};
 pub use filters::{FILTER_SENTINEL_NONE, Filter};
 pub use provider::QueryBuilderServiceProvider;
