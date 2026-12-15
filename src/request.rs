@@ -154,22 +154,54 @@ fn integer_key(key: &str) -> Option<i64> {
     if canonical { key.parse().ok() } else { None }
 }
 
-/// PHP's `intval()` of a string: optional whitespace, a sign and the leading digits; 0 otherwise.
+/// PHP's `intval()` of a string: optional whitespace, then the longest leading number (a sign,
+/// digits, a fraction, an exponent); 0 when there is none. A float truncates toward zero and
+/// saturates at the integer bounds, an infinite one is 0 (`zend_dval_to_lval_cap`).
 fn intval(text: &str) -> i64 {
     let trimmed = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
-    let (negative, digits) = match trimmed.as_bytes().first() {
-        Some(b'-') => (true, &trimmed[1..]),
-        Some(b'+') => (false, &trimmed[1..]),
-        _ => (false, trimmed),
+    let bytes = trimmed.as_bytes();
+    let digits_from = |start: usize| {
+        bytes[start..]
+            .iter()
+            .position(|byte| !byte.is_ascii_digit())
+            .map_or(bytes.len(), |offset| start + offset)
     };
-    let end = digits
-        .bytes()
-        .position(|byte| !byte.is_ascii_digit())
-        .unwrap_or(digits.len());
-    let magnitude = digits[..end].bytes().fold(0_i64, |total, byte| {
-        total.saturating_mul(10).saturating_add(i64::from(byte - b'0'))
-    });
-    if negative { -magnitude } else { magnitude }
+    let sign = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let mut end = digits_from(sign);
+    let integer_digits = end > sign;
+    let mut float = false;
+    if bytes.get(end) == Some(&b'.') {
+        let fraction_end = digits_from(end + 1);
+        if integer_digits || fraction_end > end + 1 {
+            float = true;
+            end = fraction_end;
+        }
+    }
+    if !integer_digits && !float {
+        return 0;
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let digits = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let exponent_end = digits_from(digits);
+        if exponent_end > digits {
+            float = true;
+            end = exponent_end;
+        }
+    }
+    let number = &trimmed[..end];
+    if !float && let Ok(integer) = number.parse::<i64>() {
+        return integer;
+    }
+    // A float, or digits past the integer range (PHP reads those as a float too).
+    let float: f64 = number.parse().unwrap_or(0.0);
+    if float.is_finite() {
+        // `as` truncates toward zero and saturates, as PHP's cap does.
+        #[allow(clippy::cast_possible_truncation)]
+        let integer = float as i64;
+        integer
+    } else {
+        0
+    }
 }
 
 /// The request's filter and sort parameters, read once and normalised.
@@ -365,6 +397,29 @@ mod tests {
         assert_eq!(intval("-3"), -3);
         assert_eq!(intval("abc"), 0);
         assert_eq!(intval("99999999999999999999"), i64::MAX);
+        assert_eq!(intval("-99999999999999999999"), i64::MIN);
+        // PHP >= 7.1 reads a leading float and an exponent.
+        for (text, expected) in [
+            ("1e2", 100),
+            ("1.5e3", 1500),
+            ("12.7", 12),
+            ("-1e2", -100),
+            (".5", 0),
+            ("5.", 5),
+            ("1e", 1),
+            ("1e+2", 100),
+            ("1E2", 100),
+            (" 1e2x", 100),
+            ("1e-2", 0),
+            ("9.9e18", i64::MAX),
+            ("1e999", 0),
+            ("-1e999", 0),
+            ("0x1A", 0),
+            ("+", 0),
+            ("-.", 0),
+        ] {
+            assert_eq!(intval(text), expected, "{text}");
+        }
         assert_eq!(PhpValue::Array(vec![]).intval(), 0);
         assert_eq!(integer_key("-0"), None);
         assert_eq!(integer_key("-4"), Some(-4));

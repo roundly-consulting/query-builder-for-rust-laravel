@@ -302,6 +302,11 @@ async fn page_sizes_are_validated_and_resolved(app: Application) -> laravel::Res
     assert_eq!(page_size::resolve(Some(30)), 30);
     assert_eq!(page_size::resolve(Some(500)), 100);
     assert_eq!(page_size::from_query_string("per_page=15abc"), 15);
+    // PHP's `intval()` reads a leading float, exponent included, and truncates it.
+    assert_eq!(page_size::from_query_string("per_page=1e2"), 100);
+    assert_eq!(page_size::from_query_string("per_page=1.5e1"), 15);
+    assert_eq!(page_size::from_query_string("per_page=12.7"), 12);
+    assert_eq!(page_size::from_query_string("per_page=%2025.9x"), 25);
     // `$request->integer()` of a non-empty array is 1, as in PHP (the rules reject it first).
     assert_eq!(page_size::from_query_string("per_page[]=1"), 1);
     assert_eq!(page_size::from_query_string(""), 20);
