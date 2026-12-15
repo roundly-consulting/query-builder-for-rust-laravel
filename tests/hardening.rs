@@ -53,3 +53,16 @@ fn parsing_reads_at_most_php_s_thousand_parameters() {
     let request = QueryBuilderRequest::parse_with(&raw, &QueryBuilderConfig::default());
     assert_eq!(request.filter("late"), None::<FilterInput>);
 }
+
+#[test]
+fn an_append_past_the_largest_integer_key_is_dropped_as_php_drops_it() {
+    let request = QueryBuilderRequest::parse_with(
+        "filter[9223372036854775807]=a&filter[]=b",
+        &QueryBuilderConfig::default(),
+    );
+    assert_eq!(request.filter_keys(), ["9223372036854775807"]);
+    assert_eq!(
+        page_size::from_query_string("x[9223372036854775807]=1&x[]=2&per_page=5"),
+        5
+    );
+}

@@ -100,7 +100,11 @@ fn split_key(key: &str) -> Option<(String, Vec<String>)> {
 /// appends, and a string in the way becomes an array.
 fn insert(entries: &mut Vec<(String, PhpValue)>, key: &str, segments: &[String], value: String) {
     let key = if key.is_empty() {
-        next_index(entries)
+        // PHP drops a value it can't append: the next index would pass the largest integer.
+        let Some(index) = next_index(entries) else {
+            return;
+        };
+        index
     } else {
         key.to_owned()
     };
@@ -129,14 +133,15 @@ fn set(entries: &mut Vec<(String, PhpValue)>, key: String, value: PhpValue) {
     }
 }
 
-/// The index `[]` appends at: one past the largest integer key, or 0.
-fn next_index(entries: &[(String, PhpValue)]) -> String {
+/// The index `[]` appends at: one past the largest integer key, or 0; `None` when that would
+/// pass `i64::MAX`.
+fn next_index(entries: &[(String, PhpValue)]) -> Option<String> {
     entries
         .iter()
         .filter_map(|(key, _)| integer_key(key))
         .max()
-        .map_or(0, |max| max + 1)
-        .to_string()
+        .map_or(Some(0), |max| max.checked_add(1))
+        .map(|index| index.to_string())
 }
 
 /// A key PHP stores as an integer: canonical decimal digits.
