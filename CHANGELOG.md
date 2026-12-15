@@ -24,6 +24,7 @@ All notable changes to `query-builder-for-rust-laravel` are documented in this f
 
 ### Fixed
 
+- `AllowedFilter::trashed()` is model-only and filters the qualified `<table>.deleted_at`, so a join with another soft-deleting table is no longer ambiguous; `trashed_on(column)` serves `db::table` queries.
 - The page size reads a leading float or exponent as PHP's `intval()` does (`per_page=1e2` is 100).
 - A `[]` append past the largest integer key (`filter[9223372036854775807]=a&filter[]=b`) is dropped as PHP drops it, instead of overflowing.
 - The README install line drops `--features`: the host's own driver feature completes the build.

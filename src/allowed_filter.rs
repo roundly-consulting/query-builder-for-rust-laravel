@@ -282,12 +282,12 @@ impl<M: 'static> AllowedFilter<M> {
         )
     }
 
-    /// The soft-delete toggle (`filter[trashed]=with|only`) on `deleted_at`. As in PHP, declaring
-    /// it hides trashed rows by default: a request that doesn't name it (or sends any other value)
-    /// gets the rows that aren't trashed.
-    pub fn trashed() -> Self {
+    /// The soft-delete toggle (`filter[trashed]=with|only`) on `column`, for a query without a
+    /// model (`db::table`); a model query takes [`trashed`](Self::trashed). Qualify the column
+    /// (`posts.deleted_at`) when the query joins another table that has one.
+    pub fn trashed_on(column: impl Into<String>) -> Self {
         let mut filter = Self::declared("trashed", Spec::Trashed);
-        "deleted_at".clone_into(&mut filter.internal_name);
+        filter.internal_name = column.into();
         filter
     }
 
@@ -467,6 +467,15 @@ impl<M: 'static> AllowedFilter<M> {
 }
 
 impl<M: Model> AllowedFilter<M> {
+    /// The soft-delete toggle (`filter[trashed]=with|only`) on the model's qualified
+    /// `<table>.deleted_at`, so a join with another soft-deleting table stays unambiguous (PHP's
+    /// `getQualifiedDeletedAtColumn()`). As in PHP, declaring it hides trashed rows by default: a
+    /// request that doesn't name it (or sends any other value) gets the rows that aren't trashed.
+    /// [`internal_name`](Self::internal_name) names another column.
+    pub fn trashed() -> Self {
+        Self::trashed_on(format!("{}.deleted_at", M::META.table))
+    }
+
     /// Match on a relation: `has` for a value, "has none of these" for `not:`. `column` is the
     /// qualified column inside the relation (`labels.id`). Add a [`sentinel`](Self::sentinel)
     /// where "related to nothing" is a question the list asks.

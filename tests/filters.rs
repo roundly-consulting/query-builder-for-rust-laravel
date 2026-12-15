@@ -596,3 +596,40 @@ async fn typed_columns_compare_with_their_shape_on_every_engine(app: Application
     assert_eq!(ids("filter[views]=gte:10", client).await?, [3, 4]);
     Ok(())
 }
+
+#[laravel::test(app = create)]
+async fn the_trashed_filter_qualifies_the_model_s_column(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    seed_posts().await?;
+    laravel::db::default_connection()?
+        .schema()
+        .create("archives", |table| {
+            table.big_integer("post_id");
+            table.timestamp("deleted_at").nullable();
+        })
+        .await?;
+    laravel::db::table("archives")
+        .insert(laravel::db::values! { post_id: 1_i64 })
+        .await?;
+    for query in ["", "filter[trashed]=only", "filter[trashed]=with"] {
+        let built = QueryBuilder::from_query_string(
+            Post::query().join(
+                "archives",
+                laravel::db::col("archives.post_id").eq(laravel::db::col("posts.id")),
+            ),
+            query,
+        )
+        .allowed_filters(vec![AllowedFilter::trashed()])
+        .build()?;
+        // Both tables have `deleted_at`: an unqualified column is ambiguous.
+        built.pluck(Post::id).await?;
+    }
+    let sql = QueryBuilder::from_query_string(Post::query(), "filter[trashed]=only")
+        .allowed_filters(vec![AllowedFilter::trashed()])
+        .build()?
+        .to_sql()?
+        .text()
+        .replace(['`', '"'], "");
+    assert!(sql.contains("posts.deleted_at is not null"), "{sql}");
+    Ok(())
+}
