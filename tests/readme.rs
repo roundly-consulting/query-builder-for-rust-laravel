@@ -7,7 +7,9 @@ mod common;
 use common::{Post, configure, seed_posts};
 use laravel::http::{Json, Request};
 use laravel::testing::prelude::*;
-use query_builder_for_rust_laravel::{AllowedFilter, FilterValueShape, QueryBuilder, RequestedOperator};
+use query_builder_for_rust_laravel::{
+    AllowedFilter, FilterValueShape, QueryBuilder, QueryBuilderServiceProvider, RequestedOperator,
+};
 
 // GET /posts?filter[status]=not:draft&filter[views]=gte:100&filter[owner]=none&sort=-views
 pub async fn index(request: Request) -> laravel::Result<Json<Vec<Post>>> {
@@ -26,6 +28,21 @@ pub async fn index(request: Request) -> laravel::Result<Json<Vec<Post>>> {
         .get()
         .await?;
     Ok(Json(posts))
+}
+
+/// The README's `main`, as written: compiled, never run (it would serve requests).
+#[allow(dead_code)]
+fn main_as_written() -> std::process::ExitCode {
+    Application::configure()
+        .with_providers(|providers| {
+            providers.add(QueryBuilderServiceProvider);
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/posts", index);
+            });
+        })
+        .run()
 }
 
 fn create() -> Application {

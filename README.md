@@ -42,15 +42,26 @@ docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`,
 Register the provider, then declare what a list endpoint may filter and sort by:
 
 ```rust
+use std::process::ExitCode;
+
 use laravel::foundation::Application;
 use laravel::http::{Json, Request};
 use query_builder_for_rust_laravel::{
     AllowedFilter, FilterValueShape, QueryBuilder, QueryBuilderServiceProvider, RequestedOperator,
 };
 
-Application::configure().with_providers(|providers| {
-    providers.add(QueryBuilderServiceProvider);
-});
+fn main() -> ExitCode {
+    Application::configure()
+        .with_providers(|providers| {
+            providers.add(QueryBuilderServiceProvider);
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/posts", index);
+            });
+        })
+        .run()
+}
 
 // GET /posts?filter[status]=not:draft&filter[views]=gte:100&filter[owner]=none&sort=-views
 pub async fn index(request: Request) -> laravel::Result<Json<Vec<Post>>> {
