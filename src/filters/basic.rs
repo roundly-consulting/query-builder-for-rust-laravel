@@ -74,6 +74,9 @@ impl<M> Filter<M> for OperatorFilter {
     fn apply(&self, query: Builder<M>, value: &FilterInput, property: &str) -> Builder<M> {
         match value.shaped_values(self.shape) {
             Some(values) => query.filter(compare(property, self.operator, values, value.is_list())),
+            // A value of another shape matches nothing, so its negation excludes nothing (as every
+            // other negation here does).
+            None if self.operator == FilterOperator::NotEqual => query,
             None => query.filter(nothing()),
         }
     }

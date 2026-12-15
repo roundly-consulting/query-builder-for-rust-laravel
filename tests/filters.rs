@@ -99,6 +99,15 @@ async fn a_fixed_operator_compares_in_code(app: Application) -> laravel::Result<
     let not = || vec![AllowedFilter::operator("status", FilterOperator::NotEqual)];
     assert_eq!(ids("filter[status]=open", not()).await?, [2, 4]);
     assert_eq!(ids("filter[status]=open,closed", not()).await?, [4]);
+    // A value that fits no shape matches nothing, so its negation excludes nothing.
+    let not_owner = || {
+        vec![
+            AllowedFilter::operator("owner", FilterOperator::NotEqual)
+                .internal_name("owner_id")
+                .shape(FilterValueShape::Id),
+        ]
+    };
+    assert_eq!(ids("filter[owner]=abc", not_owner()).await?, [1, 2, 3, 4]);
     for (operator, expected) in [
         (FilterOperator::Equal, vec![3]),
         (FilterOperator::GreaterThan, vec![4]),

@@ -24,6 +24,7 @@ All notable changes to `query-builder-for-rust-laravel` are documented in this f
 
 ### Fixed
 
+- A `NotEqual` operator filter with a shape excludes nothing for a value of another shape, as every other negation does, instead of matching nothing.
 - `AllowedFilter::trashed()` is model-only and filters the qualified `<table>.deleted_at`, so a join with another soft-deleting table is no longer ambiguous; `trashed_on(column)` serves `db::table` queries.
 - The page size reads a leading float or exponent as PHP's `intval()` does (`per_page=1e2` is 100).
 - A `[]` append past the largest integer key (`filter[9223372036854775807]=a&filter[]=b`) is dropped as PHP drops it, instead of overflowing.
