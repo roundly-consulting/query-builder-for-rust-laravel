@@ -1,5 +1,4 @@
-use laravel::db::sqlx::AssertSqlSafe;
-use laravel::db::{self, Builder, Condition, Driver, Expr, col};
+use laravel::db::{self, AssertSqlSafe, Builder, Condition, Driver, Expr, col};
 use laravel_database::db::BuilderInternals;
 
 use super::{Filter, like_literal};

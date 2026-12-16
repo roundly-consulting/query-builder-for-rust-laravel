@@ -6,6 +6,10 @@ All notable changes to `query-builder-for-rust-laravel` are documented in this f
 
 ## Unreleased
 
+### Changed
+
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); test migrations take 0.3's `Transaction`.
+
 ### Added
 
 - The enums' `Helpers` (`label()`, `to_options()`) re-exported at the crate root.
