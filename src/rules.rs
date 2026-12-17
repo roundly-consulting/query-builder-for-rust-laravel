@@ -135,17 +135,20 @@ impl ValidationRule for FilterValue {
 
 /// The value as the request normaliser reads it: every string element split on commas.
 fn split(value: &InputValue) -> FilterInput {
-    let elements: Vec<&InputValue> = match value {
-        InputValue::Array(items) => items.iter().collect(),
-        other => vec![other],
+    let elements: Vec<&InputValue> = match value.as_array() {
+        Some(items) => items.iter().collect(),
+        None => vec![value],
     };
     let mut scalars = Vec::new();
     for element in elements {
-        match element {
-            InputValue::String(text) => scalars.extend(text.split(',').map(FilterScalar::from)),
-            InputValue::Bool(flag) => scalars.push(FilterScalar::Bool(*flag)),
-            InputValue::Number(number) => scalars.push(FilterScalar::Text(number.to_string())),
-            _ => scalars.push(FilterScalar::Text(String::new())),
+        if let Some(text) = element.as_str() {
+            scalars.extend(text.split(',').map(FilterScalar::from));
+        } else if let Some(flag) = element.as_bool() {
+            scalars.push(FilterScalar::Bool(flag));
+        } else if let Some(number) = element.as_number() {
+            scalars.push(FilterScalar::Text(number.to_string()));
+        } else {
+            scalars.push(FilterScalar::Text(String::new()));
         }
     }
     if scalars.len() == 1 {

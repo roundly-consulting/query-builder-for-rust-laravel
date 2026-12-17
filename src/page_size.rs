@@ -47,24 +47,21 @@ impl ValidationRule for Integer {
 /// Whether PHP's `FILTER_VALIDATE_INT` accepts the value: surrounding whitespace, an optional sign
 /// and canonical digits (no leading zero) that fit an `i64`; a whole float; `true`.
 fn is_integer(value: &InputValue) -> bool {
-    match value {
-        InputValue::Number(number) => {
-            number.as_i64().is_some()
-                || number
-                    .as_f64()
-                    .is_some_and(|float| float.fract() == 0.0 && float.abs() < 9.2e18)
-        }
-        InputValue::String(text) => {
-            let trimmed = text.trim_matches([' ', '\t', '\n', '\r', '\x0B', '\0']);
-            let digits = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
-            !digits.is_empty()
-                && digits.bytes().all(|byte| byte.is_ascii_digit())
-                && (digits == "0" || !digits.starts_with('0'))
-                && trimmed.parse::<i64>().is_ok()
-        }
-        InputValue::Bool(flag) => *flag,
-        _ => false,
+    if let Some(number) = value.as_number() {
+        return number.as_i64().is_some()
+            || number
+                .as_f64()
+                .is_some_and(|float| float.fract() == 0.0 && float.abs() < 9.2e18);
     }
+    if let Some(text) = value.as_str() {
+        let trimmed = text.trim_matches([' ', '\t', '\n', '\r', '\x0B', '\0']);
+        let digits = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
+        return !digits.is_empty()
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
+            && (digits == "0" || !digits.starts_with('0'))
+            && trimmed.parse::<i64>().is_ok();
+    }
+    value.as_bool() == Some(true)
 }
 
 /// The page size for a requested value: the value capped at the maximum (defence in depth), or

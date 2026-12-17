@@ -265,15 +265,15 @@ async fn the_value_rule_validates_past_the_operator_and_sentinels(app: Applicati
         ["The project must be a uuid."]
     );
     let flag = FilterValue::shape(FilterValueShape::Boolean, "Not a flag.");
-    assert_eq!(flag.first_rejected(&InputValue::Bool(true)), None);
-    assert_eq!(flag.first_rejected(&InputValue::Null), None);
+    assert_eq!(flag.first_rejected(&InputValue::from(true)), None);
+    assert_eq!(flag.first_rejected(&InputValue::null()), None);
     assert!(format!("{flag:?}").contains("Not a flag."));
 
     let capped = FilterValue::new(|value| value != "bad", "Bad.");
     let values: Vec<String> = (0..60)
         .map(|index| if index < 55 { "ok".to_owned() } else { "bad".to_owned() })
         .collect();
-    assert_eq!(capped.first_rejected(&InputValue::String(values.join(","))), None);
+    assert_eq!(capped.first_rejected(&InputValue::from(values.join(","))), None);
     Ok(())
 }
 
